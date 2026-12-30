@@ -5,7 +5,7 @@ import type { Env } from "./env";
 import { CONTENT_TYPES, negotiateFormat, type Format } from "./negotiate";
 import { renderHomepage } from "./home";
 import { openApiDocument } from "./openapi";
-import { checkRateLimit, rateLimitHeaders, type RateLimitResult } from "./ratelimit";
+import { checkRateLimit, hourlyLimit, rateLimitHeaders, type RateLimitResult } from "./ratelimit";
 import { buildSignature, toHtml, toJson, toText } from "./signature";
 import { escapeHtml } from "./sanitize";
 
@@ -13,6 +13,8 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
   "Access-Control-Allow-Headers": "Accept, Authorization, Content-Type",
+  "Access-Control-Expose-Headers":
+    "X-Signaas-Category, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -27,6 +29,7 @@ function respond(
       "Content-Type": CONTENT_TYPES[format],
       "Cache-Control": init.cache ?? "no-store",
       Vary: "Accept",
+      "X-Content-Type-Options": "nosniff",
       ...CORS_HEADERS,
       ...init.headers,
     },
@@ -97,7 +100,7 @@ function renderSignature(
   headers: Record<string, string>,
 ): Response {
   const category =
-    slug === "random"
+    normalizeSlug(slug) === "random"
       ? CATEGORIES[Math.floor(Math.random() * CATEGORIES.length)]!
       : findCategory(slug);
 
@@ -177,10 +180,14 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
 
   if (path.length === 0) {
     if (format === "html") {
-      return respond(renderHomepage(origin, canonical, await signaturesServed(env.DB)), {
-        format: "html",
-        cache: "public, max-age=300",
+      const page = renderHomepage({
+        origin,
+        canonical,
+        served: await signaturesServed(env.DB),
+        // Only advertise a limit that this deployment actually enforces.
+        hourlyLimit: env.RATE_LIMIT_KV ? hourlyLimit(env) : null,
       });
+      return respond(page, { format: "html", cache: "public, max-age=300" });
     }
     if (format === "text") {
       return respond(
@@ -211,13 +218,16 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
       case "robots.txt":
         return respond("User-agent: *\nAllow: /\n", { format: "text", cache: "public, max-age=86400" });
       case "favicon.ico":
-        return new Response(null, { status: 204, headers: CORS_HEADERS });
+        return new Response(null, {
+          status: 301,
+          headers: { Location: "/favicon.svg", "Cache-Control": "public, max-age=86400", ...CORS_HEADERS },
+        });
       default:
         break;
     }
   }
 
-  if (path.length === 1 && (first === "random" || findCategory(first!))) {
+  if (path.length === 1 && (normalizeSlug(first!) === "random" || findCategory(first!))) {
     return fail(
       400,
       "missing_name",
@@ -232,7 +242,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     if (!limit.allowed) return tooManyRequests(limit, format, headers);
     const response = renderSignature(first!, second!, url, format, headers);
     // Count it after the response is on its way; the tally never delays a signature.
-    if (response.ok && env.DB) ctx.waitUntil(countSignature(env.DB));
+    if (response.ok && request.method === "GET" && env.DB) ctx.waitUntil(countSignature(env.DB));
     return response;
   }
 

@@ -43,6 +43,10 @@ Nothing else needs touching. The homepage, `/categories`, the OpenAPI document
 and the counts in the docs all read from the corpus, so they pick up your file
 on their own.
 
+If you like, give a new tone its own lettering on the homepage by adding a line
+to `src/home/hands.ts` with any Google Fonts family. Without one it is written in
+the default hand.
+
 ## If you want to run it locally
 
 ```console

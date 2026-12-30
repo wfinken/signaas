@@ -3,6 +3,8 @@
   "name": "signaas",
   "main": "src/index.ts",
   "compatibility_date": "2025-02-04",
+  // The favicon and share image. Anything not found here goes to the Worker.
+  "assets": { "directory": "./public" },
   "observability": {
     "enabled": true
   },

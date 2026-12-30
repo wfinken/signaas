@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORIES, TOTAL_TEMPLATES } from "../src/categories";
+import { DEFAULT_HAND, HANDS, handFor } from "../src/home/hands";
+import { escapeHtml } from "../src/sanitize";
 import { get, memoryKv } from "./helpers";
 
 describe("signature endpoint", () => {
@@ -108,48 +110,42 @@ describe("service endpoints", () => {
     const body = await response.text();
     expect(response.headers.get("content-type")).toContain("text/html");
     expect(body).toContain("Signature as a Service");
-    expect(body).toContain('id="category"');
+    expect(body).toContain('id="tone"');
   });
 
-  it("carries the design system the homepage is built on", async () => {
-    const response = await get("/", { headers: { accept: "text/html" } });
-    const body = await response.text();
-    // Two typefaces, one muted accent, and none of the generated-template tells.
-    expect(body).toContain("DM Sans");
-    expect(body).toContain("Fira Code");
-    expect(body).toContain("--accent: #9d5b3f");
-    expect(body).not.toContain("linear-gradient");
+  it("writes every tone in a hand of its own, and falls back for new ones", async () => {
+    const slugs = CATEGORIES.map((category) => category.slug);
+    expect(Object.keys(HANDS).filter((slug) => !slugs.includes(slug))).toEqual([]);
+    expect(handFor("a-tone-added-tomorrow")).toEqual(DEFAULT_HAND);
+
+    const body = await (await get("/", { headers: { accept: "text/html" } })).text();
+    for (const slug of slugs) {
+      expect(body, slug).toContain('value="' + slug + '" aria-pressed=');
+      expect(body, slug).toContain("--hand:'" + handFor(slug).family + "'");
+    }
   });
 
-  it("softens its geometry without floating", async () => {
-    const response = await get("/", { headers: { accept: "text/html" } });
-    const body = await response.text();
-    const lengths = (rules: RegExpMatchArray | null) =>
-      (rules ?? []).flatMap((rule) => rule.match(/\d+(?=px)/g) ?? []).map(Number);
-
-    // Just the sharp edge taken off: 6px, never a pill or a rounded card.
-    expect(lengths(body.match(/border-radius:[^;]*/g)).filter((value) => value > 6)).toEqual([]);
-
-    // Depth only ever separates layers, so every shadow stays nearly invisible.
-    const opacities = (body.match(/(?:--|box-)shadow:[^;]*/g) ?? [])
-      .flatMap((rule) => rule.match(/0\.\d+(?=\))/g) ?? [])
-      .map(Number);
-    expect(opacities.length).toBeGreaterThan(0);
-    expect(Math.max(...opacities)).toBeLessThanOrEqual(0.25);
+  it("ships a page script that parses", async () => {
+    const body = await (await get("/", { headers: { accept: "text/html" } })).text();
+    const script = body.slice(body.lastIndexOf("<script>") + 8, body.lastIndexOf("</script>"));
+    expect(() => new Function(script)).not.toThrow();
   });
 
-  it("moves gently rather than snapping", async () => {
-    const response = await get("/", { headers: { accept: "text/html" } });
-    const body = await response.text();
-    expect(body).toContain("--ease: 150ms ease-in-out");
-    expect(body).not.toContain("transition: none");
+  it("prints examples that return exactly what they show", async () => {
+    const body = await (await get("/", { headers: { accept: "text/html" } })).text();
+    const answer = await (
+      await get("/pirate/Blackbeard?seed=7", { headers: { accept: "text/plain" } })
+    ).text();
+    expect(body).toContain("/pirate/Blackbeard?seed=7");
+    expect(body).toContain(escapeHtml(answer.trim()));
   });
 
-  it("keeps its empty and failure states conversational", async () => {
-    const response = await get("/", { headers: { accept: "text/html" } });
-    const body = await response.text();
-    expect(body).toContain("It's a little quiet in here right now.");
-    expect(body).toContain("give it another go");
+  it("only advertises a rate limit when one is enforced", async () => {
+    const init = { headers: { accept: "text/html" } };
+    expect(await (await get("/", init)).text()).toContain("no rate limit at the moment");
+
+    const env = { RATE_LIMIT: "42", RATE_LIMIT_KV: memoryKv().kv };
+    expect(await (await get("/", init, env)).text()).toContain("42 requests an hour");
   });
 
   it("invites readers to add to the corpus on GitHub", async () => {
@@ -160,7 +156,7 @@ describe("service endpoints", () => {
     expect(body).toContain("https://github.com/wfinken/signaas/blob/main/CONTRIBUTING.md");
     // The sample file on the page is built from the corpus, in the real format.
     expect(body).toContain("Pirate\ndescription: Swashbuckling sign-offs for the seven seas.");
-    expect(body).toContain("signer: Cap'n {name}");
+    expect(body).toContain(escapeHtml("signer: Cap'n {name}"));
   });
 
   it("serves a JSON index to API clients", async () => {
@@ -181,6 +177,7 @@ describe("service endpoints", () => {
     const body = (await response.json()) as { openapi: string; paths: Record<string, unknown> };
     expect(body.openapi).toBe("3.1.0");
     expect(body.paths["/{category}/{name}"]).toBeDefined();
+    expect(body.paths["/random/{name}"]).toBeDefined();
   });
 
   it("answers health checks", async () => {

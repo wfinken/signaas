@@ -44,9 +44,9 @@ May yer anchor be tight and yer compass true.
 Ever stared blankly at an email draft wondering how to close without sounding like an automated insurance bot? **SignaaS (Signatures as a Service)** fixes that.
 
 - ⚡ **Edge-Native**: Runs on **Cloudflare Workers** with zero cold starts and global low-latency responses.
-- 🎭 **28+ Curated Tones**: From `existential-dread` and `pirate` to `passive-aggressive`, `noir`, `haiku`, and corporate `business`.
+- 🎭 **30 Curated Tones**: From `existential-dread` and `pirate` to `passive-aggressive`, `noir`, `haiku`, and corporate `business`.
 - 🔄 **Content Negotiation**: Delivers formatted `application/json`, `text/plain`, or email-ready `text/html`.
-- 🎲 **Deterministic Seeding**: Pin templates with `?seed=foo` for predictable, edge-cached outputs.
+- 🎲 **Deterministic Seeding**: Pin templates with `?seed=foo` for predictable, cacheable outputs.
 - 🛡️ **Zero Injection Risk**: Strict input normalization and HTML escaping keep your email signatures clean and safe.
 - 🧩 **Zero-Config Setup**: Works out of the box with zero external dependencies, plus optional KV rate-limiting and D1 tallying.
 
@@ -62,10 +62,10 @@ Base URL: `https://signaas.cc` (or `http://localhost:8787` locally)
 | :--- | :---: | :--- |
 | `/:category/:name` | `GET` | Generate a stylized signature for `:name` in `:category` |
 | `/random/:name` | `GET` | Russian roulette of sign-offs across all available tones |
-| `/categories` | `GET` | JSON catalogue of all 28+ tones, aliases, and template counts |
+| `/categories` | `GET` | JSON catalogue of all 30 tones, aliases, and template counts |
 | `/openapi.json` | `GET` | Full OpenAPI 3.1 schema specification |
 | `/health` | `GET` | Liveness probe & live counts (tones, templates, signatures served) |
-| `/` | `GET` | Interactive browser console & docs (or JSON index via `Accept: application/json`) |
+| `/` | `GET` | A letter you can rewrite in any tone, plus docs (or JSON index via `Accept: application/json`) |
 
 ---
 
@@ -77,9 +77,9 @@ Tune your sign-off to perfection with query parameters:
 | :--- | :--- | :--- | :--- |
 | `title` | `string` | Appends a job title to the signer attribution | `?title=VP%20of%20Overthinking` |
 | `company` | `string` | Appends company or organization name | `?company=Acme%20Corp` |
-| `recipient` / `to` | `string` | Target recipient for templates that address someone directly | `?recipient=Dave` |
+| `recipient` / `to` | `string` | Who the email is to, for lines that use `{recipient}` (none do yet) | `?recipient=Dave` |
 | `format` | `string` | Output format: `json`, `text`, or `html` (overrides `Accept` header) | `?format=html` |
-| `seed` | `string` | Deterministic template selector (cached at edge for 24h) | `?seed=ticket-4091` |
+| `seed` | `string` | Deterministic template selector (cacheable for 24h) | `?seed=ticket-4091` |
 
 ---
 
@@ -89,30 +89,30 @@ SignaaS speaks whatever language your application prefers. Use standard HTTP `Ac
 
 #### 1. JSON (Default)
 ```console
-$ curl "https://signaas.cc/business/John?title=VP%20of%20Synergy&company=Initech"
+$ curl "https://signaas.cc/business/John?title=VP%20of%20Synergy&company=Initech&seed=1"
 ```
 ```json
 {
-  "message": "Let's circle back and operationalize this paradigm.",
+  "message": "Sharing this ahead of the review,",
   "subtitle": "— John, VP of Synergy, Initech"
 }
 ```
 
 #### 2. Plain Text (`Accept: text/plain` or `?format=text`)
 ```console
-$ curl -H "Accept: text/plain" "https://signaas.cc/noir/Spade?recipient=Client"
+$ curl -H "Accept: text/plain" "https://signaas.cc/noir/Spade?seed=1"
 ```
 ```text
-Watch your back in the rain, Client.
+You want the truth? It's in the last paragraph.
 — Spade
 ```
 
 #### 3. HTML (`Accept: text/html` or `?format=html`)
 ```console
-$ curl -H "Accept: text/html" "https://signaas.cc/victorian/Evelyn?title=Duchess"
+$ curl -H "Accept: text/html" "https://signaas.cc/victorian/Evelyn?title=Duchess&seed=1"
 ```
 ```html
-<p>I remain, as ever, your most humble and obedient servant,</p>
+<p>Forgive the liberty of this correspondence.</p>
 <p><strong>Evelyn</strong><br/><em>Duchess</em></p>
 ```
 
@@ -120,20 +120,20 @@ $ curl -H "Accept: text/html" "https://signaas.cc/victorian/Evelyn?title=Duchess
 
 ## 🎭 Tone Catalog
 
-SignaaS ships with 28+ tones (and friendly aliases). A taste of what's inside:
+SignaaS ships with 30 tones (and friendly aliases). A taste of what's inside:
 
 | Tone | Aliases | Sample Sign-Off |
 | :--- | :--- | :--- |
-| 😒 **`passive-aggressive`** | `pa` | *"Per my previous email that you evidently skimmed,"* |
-| 🏴‍☠️ **`pirate`** | `arr`, `buccaneer` | *"Fair winds, and keep a weather eye on the horizon,"* |
-| 🕶️ **`noir`** | `gumshoe`, `detective` | *"The city never sleeps, and neither do the mistakes,"* |
-| ☕ **`tired`** | `exhausted`, `sleepy` | *"Sent from my bed at an unreasonable hour,"* |
-| 🦹 **`villain`** | `evil`, `nemesis` | *"Until our inevitable final clash,"* |
-| 🌌 **`existential-dread`** | `void`, `nihilism` | *"Into the howling silence of an uncaring cosmos,"* |
-| 🚀 **`sci-fi`** | `robot`, `cyber` | *"May your subroutines execute without interrupt,"* |
-| 📜 **`shakespearean`** | `bard` | *"Fare thee well, and let fortune guide thy quill,"* |
-| 🧢 **`gen-z`** | `zoomer` | *"no cap fr fr,"* |
-| 🍶 **`haiku`** | — | *"Inbox reaches zero / Brief peace descends on my soul / New message arrives,"* |
+| 😒 **`passive-aggressive`** | `passiveaggressive`, `pa` | *"I trust you can figure it out from here."* |
+| 🏴‍☠️ **`pirate`** | `pirates`, `arr`, `buccaneer` | *"May yer anchor be tight and yer compass true."* |
+| 🕶️ **`noir`** | `detective`, `gumshoe`, `hardboiled` | *"I've seen cleaner threads in a dumpster."* |
+| ☕ **`tired`** | `exhausted`, `burnout`, `sleepy` | *"Sending this before I lose the thread entirely."* |
+| 🦹 **`villain`** | `evil`, `supervillain`, `nemesis` | *"How predictable of you to reply so quickly."* |
+| 🌌 **`existential-dread`** | `existential`, `dread`, `nihilist`, `nihilism` | *"We will all be forgotten, but here is the attachment."* |
+| 🚀 **`sci-fi`** | `scifi`, `robot`, `android` | *"Message compiled successfully. Terminating link."* |
+| 📜 **`shakespearean`** | `shakespeare`, `bard`, `olde` | *"Parting is such sweet sorrow,"* |
+| 🧢 **`gen-z`** | `genz`, `zoomer` | *"Ok that's the whole vibe, bye."* |
+| 🍶 **`haiku`** | `poem`, `poetry`, `5-7-5` | *"Autumn light, and still / three unanswered messages / wait beneath the fold"* |
 
 Fetch the live, complete catalog anytime:
 ```console

@@ -46,6 +46,11 @@ export function clientIp(request: Request): string {
   );
 }
 
+/** Free requests allowed per IP per hour. */
+export function hourlyLimit(env: Env): number {
+  return Number.parseInt(env.RATE_LIMIT ?? "", 10) || DEFAULT_LIMIT;
+}
+
 /**
  * Fixed-window counter in KV: one key per IP per hour, expiring with the
  * window. KV is eventually consistent, so a burst across colos can slip a few
@@ -56,7 +61,7 @@ export function clientIp(request: Request): string {
  * itself as unlimited, so a fresh `wrangler deploy` works with no setup.
  */
 export async function checkRateLimit(request: Request, env: Env): Promise<RateLimitResult> {
-  const limit = Number.parseInt(env.RATE_LIMIT ?? "", 10) || DEFAULT_LIMIT;
+  const limit = hourlyLimit(env);
   const now = Math.floor(Date.now() / 1000);
   const windowStart = now - (now % WINDOW_SECONDS);
   const reset = windowStart + WINDOW_SECONDS;

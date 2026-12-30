@@ -17,16 +17,13 @@ describe("the signatures-served tally", () => {
     expect(d1.served()).toBe(3);
   });
 
-  it("reports the tally on /health and in the hero", async () => {
+  it("reports the tally on /health and on the stamp", async () => {
     const d1 = memoryD1({ served: 12345 });
     const health = (await (await hit("/health", d1.db)).json()) as { served: number };
     expect(health.served).toBe(12345);
 
     const page = await (await hit("/", d1.db, { accept: "text/html" })).text();
     expect(page).toContain('<b id="served">12,345</b> signatures served');
-    expect(page).toMatch(
-      /<h1>Sign off with exactly the energy the moment deserves\.<\/h1>\s*<p class="served"><span class="dot"><\/span><b id="served">12,345<\/b> signatures served<\/p>/,
-    );
   });
 
   it("does not count anything that is not a signature", async () => {
@@ -43,6 +40,9 @@ describe("the signatures-served tally", () => {
     await hit("/no-such-tone/Ada", d1.db);
     await hit("/pirate", d1.db);
     await hit("/pirate/%E2%80%8B", d1.db);
+    const head = context();
+    await get("/pirate/Ada", { method: "HEAD" }, { DB: d1.db }, head.ctx);
+    await head.settled();
     expect(d1.served()).toBe(0);
   });
 

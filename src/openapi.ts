@@ -11,6 +11,21 @@ export function openApiDocument(origin: string, canonical: string): unknown {
     schema: { type: "string", maxLength: 64 },
   });
 
+  const shared = [
+    { name: "name", in: "path", required: true, schema: { type: "string", maxLength: 64 } },
+    optional("title", "Job title, appended to the attribution."),
+    optional("company", "Company name, appended after the title."),
+    optional("recipient", "Who the signature is addressed to."),
+    {
+      name: "format",
+      in: "query",
+      required: false,
+      description: "Overrides the Accept header.",
+      schema: { type: "string", enum: ["json", "text", "html"] },
+    },
+    optional("seed", "Pins the template choice for reproducible output."),
+  ];
+
   return {
     openapi: "3.1.0",
     info: {
@@ -38,18 +53,7 @@ export function openApiDocument(origin: string, canonical: string): unknown {
               required: true,
               schema: { type: "string", enum: slugs },
             },
-            { name: "name", in: "path", required: true, schema: { type: "string", maxLength: 64 } },
-            optional("title", "Job title, appended to the attribution."),
-            optional("company", "Company name, appended after the title."),
-            optional("recipient", "Who the signature is addressed to."),
-            {
-              name: "format",
-              in: "query",
-              required: false,
-              description: "Overrides the Accept header.",
-              schema: { type: "string", enum: ["json", "text", "html"] },
-            },
-            optional("seed", "Pins the template choice for reproducible output."),
+            ...shared,
           ],
           responses: {
             "200": {
@@ -62,8 +66,38 @@ export function openApiDocument(origin: string, canonical: string): unknown {
                 "text/html": { schema: { type: "string" } },
               },
             },
+            "400": {
+              description: "The name has no usable characters.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
             "404": {
               description: "Unknown category.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+            "429": {
+              description: "Free-tier rate limit exceeded.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+          },
+        },
+      },
+      "/random/{name}": {
+        get: {
+          operationId: "getRandomSignature",
+          summary: "Return a signature in a randomly chosen tone, named in X-Signaas-Category.",
+          parameters: shared,
+          responses: {
+            "200": {
+              description: "A signature.",
+              headers: { "X-Signaas-Category": { schema: { type: "string", enum: slugs } } },
+              content: {
+                "application/json": { schema: { $ref: "#/components/schemas/Signature" } },
+                "text/plain": { schema: { type: "string" } },
+                "text/html": { schema: { type: "string" } },
+              },
+            },
+            "400": {
+              description: "The name has no usable characters.",
               content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
             },
             "429": {

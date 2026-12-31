@@ -122,7 +122,7 @@ $ curl -H "Accept: text/html" "https://signaas.cc/victorian/Evelyn?title=Duchess
 <img src="https://signaas.cc/victorian/Evelyn.png?seed=1" alt="Forgive the liberty of this correspondence. Evelyn">
 ```
 
-Mail clients drop web fonts, so this draws the sign-off in the lettering the homepage uses. It is twice its display size, so show it at half its width.
+Mail clients drop web fonts, so this draws the sign-off in the lettering the homepage uses. Add `&ink=black` for black instead of blue; it has a thin white edge that only shows in dark mode. It is twice its display size, so show it at half its width.
 
 For a signature you will keep, use the address in the `X-Signaas-Image` header of any reply. It names its line by id (`?line=`), so the words stay put when the tone gains new ones, which a `seed` does not promise. The homepage's **Copy** button does all of this for you.
 

@@ -121,7 +121,14 @@ select {
 .btn.main { background: var(--solid); color: var(--on-solid); }
 .btn.main:hover { background: light-dark(#131d8c, #fff); }
 .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
-.acts .main { grid-column: 1 / -1; }
+.acts .btn { padding-inline: 8px; }
+.take { display: grid; gap: 10px; margin-top: 8px; padding-top: 16px; border-top: 1.5px solid var(--rule); }
+.take fieldset { display: flex; align-items: center; gap: 22px; margin: 0; padding: 0; border: 0; }
+.take legend { float: left; font-size: 15px; }
+.take label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 17px; }
+.take input { width: 20px; height: 20px; margin: 0; accent-color: var(--red); }
+.take p { font-size: 15px; line-height: 1.45; }
+.letter.black .ending { color: #1a1a1a; }
 
 /* The same line, the way a program receives it. */
 .wire { background: var(--band); color: #ffe3e8; padding: 34px var(--gutter) 38px; }
@@ -132,11 +139,13 @@ select {
 .kinds button:first-child { border-left-width: 1.5px; }
 .kinds button[aria-pressed=true] { background: var(--pink); color: #131a5e; font-weight: 600; }
 .keep { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 16px; min-height: 44px; }
+.keep[hidden] { display: none; }
 .keep input { width: 22px; height: 22px; accent-color: var(--red); flex: none; }
 .call { display: flex; align-items: center; gap: 16px; border-bottom: 1px solid rgb(249 195 207 / .4); padding-bottom: 14px; }
 .call code { flex: 1; font-size: 16px; }
 .call button { min-height: 44px; padding: 0 16px; border: 1.5px solid var(--pink); background: none; white-space: nowrap; }
 .call button:hover, .kinds button:not([aria-pressed=true]):hover { background: rgb(249 195 207 / .16); }
+.reply img { display: block; max-width: 100%; height: auto; margin-bottom: 14px; padding: 12px 16px; background: var(--paper); }
 .reply { margin-top: 14px; font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 6em; }
 #status { font-size: 15px; min-height: 1.5em; }
 

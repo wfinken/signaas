@@ -8,6 +8,9 @@ export interface SignatureFields {
   recipient?: string;
 }
 
+/** The colour an image is drawn in. */
+export type Ink = "blue" | "black";
+
 export interface Signature {
   category: string;
   /** The sign-off body, e.g. "Per my last email,". */
@@ -16,6 +19,7 @@ export interface Signature {
   signer: string;
   /** Where the same sign-off is drawn as an image. */
   image: string;
+  ink: Ink;
   /** The attribution line, e.g. "- Alice, VP of Sales" (with an em dash). */
   subtitle: string;
   fields: Required<SignatureFields>;
@@ -61,13 +65,19 @@ export function findLine(category: Category, id: string): Template {
 }
 
 /** The permanent address of a sign-off's image. */
-export function imagePath(category: Category, template: Template, fields: SignatureFields): string {
+export function imagePath(
+  category: Category,
+  template: Template,
+  fields: SignatureFields,
+  ink: Ink = "blue",
+): string {
   const query = new URLSearchParams({ line: lineId(template) });
   // The image leaves out the title and company unless the line itself uses them.
   for (const key of ["title", "company", "recipient"] as const) {
     const used = (template.message + (template.signer ?? "")).includes("{" + key + "}");
     if (used && fields[key]) query.set(key, fields[key]);
   }
+  if (ink !== "blue") query.set("ink", ink);
   return "/" + category.slug + "/" + encodeURIComponent(fields.name) + ".png?" + query;
 }
 
@@ -85,6 +95,7 @@ export function buildSignature(
   rawFields: SignatureFields,
   seed?: string,
   line?: string,
+  ink: Ink = "blue",
 ): Signature {
   const template = line ? findLine(category, line) : pickTemplate(category, seed);
   const fields: Required<SignatureFields> = {
@@ -102,7 +113,8 @@ export function buildSignature(
     category: category.slug,
     message,
     signer,
-    image: imagePath(category, template, fields),
+    image: imagePath(category, template, fields, ink),
+    ink,
     subtitle: attribution ? EM_DASH + " " + attribution : "",
     fields,
   };

@@ -81,6 +81,47 @@ export function openApiDocument(origin: string, canonical: string): unknown {
           },
         },
       },
+      "/{category}/{name}.png": {
+        get: {
+          operationId: "getSignatureImage",
+          summary: "Return a signature drawn in its tone's lettering, for use in an email signature.",
+          description:
+            "Every signature gives the permanent address of its image in X-Signaas-Image. " +
+            "The title and company are left out, so they can stay as text beside it.",
+          parameters: [
+            { name: "category", in: "path", required: true, schema: { type: "string", enum: slugs } },
+            { name: "name", in: "path", required: true, schema: { type: "string", maxLength: 64 } },
+            optional("line", "The id of one line, which keeps its words when the tone gains others."),
+            optional("seed", "Pins the template choice for reproducible output."),
+          ],
+          responses: {
+            "200": {
+              description: "The drawn signature.",
+              content: { "image/png": { schema: { type: "string", format: "binary" } } },
+            },
+            "400": {
+              description: "The name has no usable characters.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+            "404": {
+              description: "Unknown category.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+            "422": {
+              description: "No available font has every character in the signature.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+            "429": {
+              description: "Free-tier rate limit exceeded.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+            "502": {
+              description: "The lettering could not be loaded.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+          },
+        },
+      },
       "/random/{name}": {
         get: {
           operationId: "getRandomSignature",

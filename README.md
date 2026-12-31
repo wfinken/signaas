@@ -48,7 +48,7 @@ Ever stared blankly at an email draft wondering how to close without sounding li
 - 🔄 **Content Negotiation**: Delivers formatted `application/json`, `text/plain`, or email-ready `text/html`.
 - 🎲 **Deterministic Seeding**: Pin templates with `?seed=foo` for predictable, cacheable outputs.
 - 🛡️ **Zero Injection Risk**: Strict input normalization and HTML escaping keep your email signatures clean and safe.
-- 🧩 **Zero-Config Setup**: Works out of the box with zero external dependencies, plus optional KV rate-limiting and D1 tallying.
+- 🧩 **Zero-Config Setup**: Works out of the box with no configuration, plus optional KV rate-limiting and D1 tallying.
 
 ---
 
@@ -61,6 +61,7 @@ Base URL: `https://signaas.cc` (or `http://localhost:8787` locally)
 | Endpoint | Method | Description |
 | :--- | :---: | :--- |
 | `/:category/:name` | `GET` | Generate a stylized signature for `:name` in `:category` |
+| `/:category/:name.png` | `GET` | The signature drawn in its tone's lettering, for email signatures |
 | `/random/:name` | `GET` | Russian roulette of sign-offs across all available tones |
 | `/categories` | `GET` | JSON catalogue of all 30 tones, aliases, and template counts |
 | `/openapi.json` | `GET` | Full OpenAPI 3.1 schema specification |
@@ -115,6 +116,15 @@ $ curl -H "Accept: text/html" "https://signaas.cc/victorian/Evelyn?title=Duchess
 <p>Forgive the liberty of this correspondence.</p>
 <p><strong>Evelyn</strong><br/><em>Duchess</em></p>
 ```
+
+#### 4. Image (`/:category/:name.png`)
+```html
+<img src="https://signaas.cc/victorian/Evelyn.png?seed=1" alt="Forgive the liberty of this correspondence. Evelyn">
+```
+
+Mail clients drop web fonts, so this draws the sign-off in the lettering the homepage uses. It is twice its display size, so show it at half its width.
+
+For a signature you will keep, use the address in the `X-Signaas-Image` header of any reply. It names its line by id (`?line=`), so the words stay put when the tone gains new ones, which a `seed` does not promise. The homepage's **Copy** button does all of this for you.
 
 ---
 

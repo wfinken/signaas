@@ -1,12 +1,13 @@
-import { CATEGORIES, findCategory, normalizeSlug, TOTAL_TEMPLATES } from "./categories";
+import { CATEGORIES, findCategory, normalizeSlug, TOTAL_TEMPLATES, type Category } from "./categories";
 import { canonicalOrigin } from "./config";
 import { countSignature, signaturesServed } from "./counter";
 import type { Env } from "./env";
 import { CONTENT_TYPES, negotiateFormat, type Format } from "./negotiate";
 import { renderHomepage } from "./home";
+import { drawSignature, UndrawableError } from "./image";
 import { openApiDocument } from "./openapi";
 import { checkRateLimit, hourlyLimit, rateLimitHeaders, type RateLimitResult } from "./ratelimit";
-import { buildSignature, toHtml, toJson, toText } from "./signature";
+import { buildSignature, toHtml, toJson, toText, type Signature } from "./signature";
 import { escapeHtml } from "./sanitize";
 
 const CORS_HEADERS: Record<string, string> = {
@@ -14,7 +15,7 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
   "Access-Control-Allow-Headers": "Accept, Authorization, Content-Type",
   "Access-Control-Expose-Headers":
-    "X-Signaas-Category, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After",
+    "X-Signaas-Category, X-Signaas-Image, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -66,13 +67,14 @@ function serviceIndex(origin: string): unknown {
     tagline: "Signature as a Service",
     endpoints: {
       signature: origin + "/:category/:name",
+      image: origin + "/:category/:name.png",
       random: origin + "/random/:name",
       categories: origin + "/categories",
       openapi: origin + "/openapi.json",
       health: origin + "/health",
     },
-    query_parameters: ["title", "company", "recipient", "format", "seed"],
-    formats: ["application/json", "text/plain", "text/html"],
+    query_parameters: ["title", "company", "recipient", "format", "seed", "line"],
+    formats: ["application/json", "text/plain", "text/html", "image/png"],
     categories: CATEGORIES.map((category) => category.slug),
     documentation: origin + "/",
   };
@@ -92,13 +94,14 @@ function categoryCatalogue(origin: string): unknown {
   };
 }
 
-function renderSignature(
+/** Looks up the tone and writes the sign-off, or explains why it cannot. */
+function compose(
   slug: string,
   rawName: string,
   url: URL,
   format: Format,
   headers: Record<string, string>,
-): Response {
+): { category: Category; signature: Signature } | Response {
   const category =
     normalizeSlug(slug) === "random"
       ? CATEGORIES[Math.floor(Math.random() * CATEGORIES.length)]!
@@ -125,15 +128,34 @@ function renderSignature(
       recipient: params.get("recipient") ?? params.get("to") ?? "",
     },
     params.get("seed") ?? undefined,
+    params.get("line") ?? undefined,
   );
 
   if (!signature.fields.name) {
     return fail(400, "invalid_name", "The :name segment must contain at least one usable character.", format, {}, headers);
   }
+  return { category, signature };
+}
+
+function renderSignature(
+  slug: string,
+  rawName: string,
+  url: URL,
+  format: Format,
+  headers: Record<string, string>,
+): Response {
+  const composed = compose(slug, rawName, url, format, headers);
+  if (composed instanceof Response) return composed;
+  const { category, signature } = composed;
+  const params = url.searchParams;
 
   // A seeded request is deterministic, so it is safe to cache at the edge.
-  const cache = params.get("seed") ? "public, max-age=86400" : "no-store";
-  const withCategory = { ...headers, "X-Signaas-Category": category.slug };
+  const cache = params.get("seed") || params.get("line") ? "public, max-age=86400" : "no-store";
+  const withCategory = {
+    ...headers,
+    "X-Signaas-Category": category.slug,
+    "X-Signaas-Image": url.origin + signature.image,
+  };
 
   if (format === "text") {
     return respond(toText(signature) + "\n", { format, cache, headers: withCategory });
@@ -146,6 +168,72 @@ function renderSignature(
     cache,
     headers: withCategory,
   });
+}
+
+/**
+ * The sign-off as a PNG, for pasting into an email signature.
+ *
+ * Every open of every email asks for it again, often through a mail provider's
+ * shared proxy, so a finished drawing is kept at the edge and only a new one
+ * counts against the rate limit. None of them add to the signatures served.
+ */
+async function renderImage(
+  slug: string,
+  rawName: string,
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  format: Format,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const composed = compose(slug, rawName, url, format, {});
+  if (composed instanceof Response) return composed;
+  const { category, signature } = composed;
+
+  const params = url.searchParams;
+  let cache = "no-store";
+  if (normalizeSlug(slug) !== "random") {
+    if (params.get("line")) cache = "public, max-age=2592000";
+    else if (params.get("seed")) cache = "public, max-age=86400";
+  }
+  const image = (body: BodyInit | null) =>
+    new Response(body, {
+      headers: {
+        "Content-Type": "image/png",
+        "Cache-Control": cache,
+        "X-Content-Type-Options": "nosniff",
+        "X-Signaas-Category": category.slug,
+        "X-Signaas-Image": url.origin + signature.image,
+        ...CORS_HEADERS,
+      },
+    });
+
+  // Keyed on the permanent address, so stray query parameters cannot force a redraw.
+  const key = url.origin + signature.image;
+  const store = typeof caches === "undefined" ? undefined : caches.default;
+  const kept = await store?.match(key);
+  if (kept) return image(kept.body);
+
+  const limit = await checkRateLimit(request, env);
+  if (!limit.allowed) return tooManyRequests(limit, format, rateLimitHeaders(limit));
+
+  let png: Uint8Array;
+  try {
+    png = await drawSignature(signature);
+  } catch (error) {
+    if (error instanceof UndrawableError) {
+      return fail(422, "undrawable_name", "No available font has every character in this signature.", format);
+    }
+    console.error("signaas: could not draw a signature", error);
+    return fail(502, "drawing_failed", "The signature could not be drawn. Try again.", format);
+  }
+  if (store) {
+    const copy = new Response(png, {
+      headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=2592000" },
+    });
+    ctx.waitUntil(store.put(key, copy));
+  }
+  return image(png);
 }
 
 /** Path segments, percent-decoded, with empty segments dropped. */
@@ -234,6 +322,10 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
       "Add a name: " + origin + "/" + first + "/Ada",
       format,
     );
+  }
+
+  if (path.length === 2 && /\.png$/i.test(second!)) {
+    return renderImage(first!, second!.slice(0, -4), request, env, ctx, format);
   }
 
   if (path.length === 2) {

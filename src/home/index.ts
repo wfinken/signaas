@@ -19,7 +19,7 @@ export interface HomepageOptions {
 
 const DESCRIPTION =
   `A free API that signs off your emails in ${CATEGORIES.length} tones, from Business to Existential Dread. ` +
-  "One GET request, answered as JSON, plain text or HTML.";
+  "One GET request, answered as JSON, plain text, HTML or an image.";
 
 /** Safe to embed inside a <script> tag: no closing tag can escape the string. */
 function jsonForScript(value: unknown): string {
@@ -143,7 +143,7 @@ export function renderHomepage(options: HomepageOptions): string {
   const boot = {
     tone: category.slug,
     seed,
-    signature: { message: opening.message, signer: opening.signer, role: "" },
+    signature: { message: opening.message, signer: opening.signer, role: "", image: opening.image },
     tones: CATEGORIES.map(({ slug }) => {
       const hand = handFor(slug);
       return { slug, family: hand.family, scale: hand.scale, font: fontsHref([hand.family]) };
@@ -253,7 +253,7 @@ export function renderHomepage(options: HomepageOptions): string {
   <section class="band sheet" id="tones">
     <div class="wrap">
       <h2>${CATEGORIES.length} tones, each in its own hand</h2>
-      <p class="lead">Pick one and the letter gets rewritten. The lettering is just for this page; the API sends plain words.</p>
+      <p class="lead">Pick one and the letter gets rewritten. Copy takes the lettering with it, as a picture that works in any email.</p>
       <link rel="stylesheet" href="${escapeHtml(fontsHref(CATEGORIES.map((entry) => handFor(entry.slug).family), names))}"/>
       <ul class="tones">${toneList()}
       </ul>
@@ -277,6 +277,7 @@ export function renderHomepage(options: HomepageOptions): string {
         <h3>Endpoints</h3>
         ${definitions([
           ["/:tone/:name", "A sign-off in that tone"],
+          ["/:tone/:name.png", "The same, drawn in the tone's lettering. Every reply gives its permanent address in <code>X-Signaas-Image</code>"],
           ["/random/:name", "A sign-off in any tone. The one it picked is in <code>X-Signaas-Category</code>"],
           ["/categories", "Every tone, with its aliases and how many sign-offs it has"],
           ["/health", "Whether the service is up, and the running totals"],

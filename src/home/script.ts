@@ -196,7 +196,10 @@ export const SCRIPT = `
         }
         status.textContent = "";
         setTimeout(tally, 500);
-        return write(parse(body), slug, moving);
+        var signature = parse(body);
+        var drawing = new URL(response.headers.get("X-Signaas-Image"));
+        signature.image = drawing.pathname + drawing.search;
+        return write(signature, slug, moving);
       });
     }).catch(function (error) {
       if (error.name === "AbortError") return;
@@ -229,14 +232,45 @@ export const SCRIPT = `
     return box.innerHTML;
   }
 
+  /** Loads the drawn signature, to learn its size and that it can be drawn at all. */
+  function drawn(src) {
+    return new Promise(function (done, fail) {
+      var image = new Image();
+      image.onload = function () { done(image); };
+      image.onerror = fail;
+      image.src = src;
+      setTimeout(fail, 6000);
+    });
+  }
+
+  /**
+   * Mail clients drop web fonts, so the lettering travels as a picture. If it
+   * cannot be drawn, the same words are copied as text instead.
+   */
+  function richSignature(signature) {
+    var by = [signature.signer, signature.role].filter(Boolean);
+    var src = location.origin + signature.image;
+    return drawn(src).then(function (image) {
+      // Drawn at double size to stay sharp.
+      var width = Math.round(image.naturalWidth / 2), height = Math.round(image.naturalHeight / 2);
+      var alt = (signature.message + " " + signature.signer).trim();
+      return '<p><img src="' + quoted(src) + '" alt="' + quoted(alt) + '" width="' + width + '" height="' + height
+        + '" style="border:0;max-width:100%;height:auto"></p>'
+        + (signature.role ? "<p>" + escaped(signature.role) + "</p>" : "");
+    }).catch(function () {
+      return "<p>" + escaped(signature.message) + "</p><p>" + by.map(escaped).join("<br>") + "</p>";
+    }).then(function (html) { return new Blob([html], { type: "text/html" }); });
+  }
+
+  function quoted(text) { return escaped(text).replace(/"/g, "&quot;"); }
+
   function copySignature() {
-    var by = [current.signer, current.role].filter(Boolean);
-    var plain = [current.message].concat(by).join("\\n");
-    var rich = "<p>" + escaped(current.message) + "</p><p>" + by.map(escaped).join("<br>") + "</p>";
+    var plain = [current.message, current.signer, current.role].filter(Boolean).join("\\n");
     if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
       return navigator.clipboard.write([new ClipboardItem({
         "text/plain": new Blob([plain], { type: "text/plain" }),
-        "text/html": new Blob([rich], { type: "text/html" })
+        // A promise, because Safari only allows a copy that starts within the click.
+        "text/html": richSignature(current)
       })]);
     }
     return copyText(plain);

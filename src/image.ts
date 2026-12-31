@@ -20,10 +20,10 @@ const LINE_HEIGHT = 1.35;
 const LINE_LENGTH = 34;
 const MARGIN = 200;
 const PADDING = 4;
-/** These fill in for letters a tone's own font lacks, such as é in some hands. */
-const FALLBACK_FAMILIES = ["Noto Sans", "Noto Sans SC", "Noto Sans KR"];
+/** These fill in for letters a tone's own font lacks, such as é in some hands, and draw emoji in ink. */
+const FALLBACK_FAMILIES = ["Noto Sans", "Noto Sans SC", "Noto Sans KR", "Noto Emoji"];
 
-/** The text has a character, such as an emoji, that no available font can draw. */
+/** The text has a character that no available font can draw. */
 export class UndrawableError extends Error {}
 
 let engine: Promise<void> | undefined;
@@ -95,22 +95,28 @@ export function glyphLookup(font: Uint8Array): (codePoint: number) => boolean {
   return (codePoint) => lookups.some((has) => has(codePoint));
 }
 
-async function download(url: string): Promise<Response> {
+/** Google Fonts answers 400, given here as null, for a font with none of the letters. */
+async function download(url: string): Promise<Response | null> {
   const response = await fetch(url, { cf: { cacheEverything: true, cacheTtl: 86400 } });
-  // Google Fonts answers 400 when none of the families has any of the letters.
-  if (response.status === 400) throw new UndrawableError();
+  if (response.status === 400) return null;
   if (!response.ok) throw new Error("font request failed with " + response.status);
   return response;
 }
 
 /** Without a browser's User-Agent, Google Fonts answers with plain TrueType. */
 async function loadFonts(families: string[], text: string): Promise<Uint8Array[]> {
-  const css = await (await download(fontsHref(families, text))).text();
+  const sheet = await download(fontsHref(families, text));
+  if (!sheet) return [];
+  const css = await sheet.text();
   const urls = [...css.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\) format\('truetype'\)/g)];
   if (!urls.length) throw new Error("no TrueType font offered for " + families.join(", "));
-  return Promise.all(
-    urls.map(async (match) => new Uint8Array(await (await download(match[1]!)).arrayBuffer())),
+  const fonts = await Promise.all(
+    urls.map(async (match) => {
+      const file = await download(match[1]!);
+      return file && new Uint8Array(await file.arrayBuffer());
+    }),
   );
+  return fonts.filter((font) => font !== null);
 }
 
 function missingFrom(fonts: Uint8Array[], text: string): string {
@@ -124,7 +130,8 @@ export async function drawSignature(signature: Signature): Promise<Uint8Array> {
   const { category, message, signer } = signature;
   const hand = handFor(category);
   const verses = category === "haiku" ? message.split(" / ") : [message];
-  const lines = [...verses, signer].flatMap((line) => wrap(line));
+  // Variation selectors only ask for a colour emoji, and no font has a glyph for them.
+  const lines = [...verses, signer].flatMap((line) => wrap(line.replace(/[\ufe0e\ufe0f]/g, "")));
   const text = lines.join(" ");
 
   const fonts = await loadFonts([hand.family], text);

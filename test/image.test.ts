@@ -72,9 +72,23 @@ describe("signature images", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("treats a refusal from Google Fonts as a missing letter", async () => {
-    fonts.mockResolvedValueOnce(new Response("", { status: 400 }));
-    expect((await get("/pirate/John.png?seed=7")).status).toBe(422);
+  it("draws emoji with the emoji font, without asking for variation selectors", async () => {
+    await get("/pirate/Sun%20%E2%98%80%EF%B8%8F.png?seed=7");
+    const asked = fonts.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("Noto+Emoji"));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("text=" + encodeURIComponent("☀") + "&");
+  });
+
+  it("skips a fallback font that has none of the letters", async () => {
+    // The tone's own font has nothing to offer, and one of the two fallbacks does.
+    const sheet = (...kits: string[]) =>
+      new Response(kits.map((k) => `url(https://fonts.gstatic.com/l/font?kit=${k}) format('truetype');`).join("\n"));
+    fonts
+      .mockResolvedValueOnce(sheet("own"))
+      .mockResolvedValueOnce(new Response("", { status: 400 }))
+      .mockResolvedValueOnce(sheet("empty", "useful"))
+      .mockResolvedValueOnce(new Response("", { status: 400 }));
+    expect((await get("/pirate/John.png?seed=7")).status).toBe(200);
   });
 
   it("does not cache a failure to reach the fonts", async () => {

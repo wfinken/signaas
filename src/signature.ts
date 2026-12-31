@@ -14,6 +14,8 @@ export interface Signature {
   message: string;
   /** The name as the template writes it, e.g. "Cap'n Blackbeard". */
   signer: string;
+  /** Where the same sign-off is drawn as an image. */
+  image: string;
   /** The attribution line, e.g. "- Alice, VP of Sales" (with an em dash). */
   subtitle: string;
   fields: Required<SignatureFields>;
@@ -44,6 +46,31 @@ export function pickTemplate(category: Category, seed?: string): Template {
   return templates[index] ?? templates[0]!;
 }
 
+/**
+ * A short id for one line of the corpus. A seed picks by position, so it can land
+ * on a different line once a tone gains one; an id keeps pointing at the same
+ * words, which matters for an image already sitting in someone's emails.
+ */
+function lineId(template: Template): string {
+  return hash(template.message + "|" + (template.signer ?? "")).toString(36);
+}
+
+/** The line with this id, or a steady stand-in if it has since been edited. */
+export function findLine(category: Category, id: string): Template {
+  return category.templates.find((template) => lineId(template) === id) ?? pickTemplate(category, id);
+}
+
+/** The permanent address of a sign-off's image. */
+export function imagePath(category: Category, template: Template, fields: SignatureFields): string {
+  const query = new URLSearchParams({ line: lineId(template) });
+  // The image leaves out the title and company unless the line itself uses them.
+  for (const key of ["title", "company", "recipient"] as const) {
+    const used = (template.message + (template.signer ?? "")).includes("{" + key + "}");
+    if (used && fields[key]) query.set(key, fields[key]);
+  }
+  return "/" + category.slug + "/" + encodeURIComponent(fields.name) + ".png?" + query;
+}
+
 /** Substitutes {name}, {title}, {company} and {recipient}; tidies the gaps left behind. */
 function fill(template: string, fields: Required<SignatureFields>): string {
   return template
@@ -57,8 +84,9 @@ export function buildSignature(
   category: Category,
   rawFields: SignatureFields,
   seed?: string,
+  line?: string,
 ): Signature {
-  const template = pickTemplate(category, seed);
+  const template = line ? findLine(category, line) : pickTemplate(category, seed);
   const fields: Required<SignatureFields> = {
     name: sanitizeField(rawFields.name),
     title: sanitizeField(rawFields.title),
@@ -74,6 +102,7 @@ export function buildSignature(
     category: category.slug,
     message,
     signer,
+    image: imagePath(category, template, fields),
     subtitle: attribution ? EM_DASH + " " + attribution : "",
     fields,
   };

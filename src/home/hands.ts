@@ -1,6 +1,6 @@
 /**
- * The lettering each tone is written in on the homepage. This is decoration for
- * the site only: the API never returns a font.
+ * The lettering each tone is written in, on the homepage and in signature images.
+ * The JSON, text and HTML replies are plain words with no font.
  *
  * A tone with no entry is written in the default hand, so adding a tone is still
  * just adding a text file. To give one its own hand, add a line here with any

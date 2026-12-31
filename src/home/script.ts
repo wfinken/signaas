@@ -26,13 +26,19 @@ export const SCRIPT = `
     var query = new URLSearchParams();
     if (fields[1].value.trim()) query.set("title", fields[1].value.trim());
     if (fields[2].value.trim()) query.set("company", fields[2].value.trim());
-    if (kind !== "json") query.set("format", kind);
+    if (kind === "text" || kind === "html") query.set("format", kind);
     if (withSeed) query.set("seed", seed);
     var text = query.toString().replace(/\\+/g, "%20");
     return "/" + picker.value + "/" + encodeURIComponent(fields[0].value.trim() || "Ada") + (text ? "?" + text : "");
   }
 
+  function inkQuery() { return ink() === "black" ? "&ink=black" : ""; }
+  function ink() { return document.querySelector("[name=ink]:checked").value; }
+  /** The permanent address of the sign-off on show, drawn in the chosen ink. */
+  function imageUrl(signature) { return location.origin + signature.image + inkQuery(); }
+
   function curl() {
+    if (kind === "image") return imageUrl(current).replace(/'/g, "%27");
     return "curl '" + location.origin + buildUrl(keep.checked).replace(/'/g, "%27") + "'";
   }
 
@@ -160,7 +166,7 @@ export const SCRIPT = `
         role: by ? [].slice.call(by.childNodes, 1).map(function (n) { return n.textContent; }).filter(Boolean).join(", ") : ""
       };
     }
-    if (kind === "json") { var data = JSON.parse(body); lines = [data.message, data.subtitle]; }
+    if (kind === "json" || kind === "image") { var data = JSON.parse(body); lines = [data.message, data.subtitle]; }
     else lines = body.trim().split("\\n");
     var signed = (lines[1] || "").replace(/^\\u2014 /, "");
     var extra = [fields[1], fields[2]].map(function (f) { return f.value.trim().replace(/\\s+/g, " "); }).filter(Boolean).join(", ");
@@ -172,8 +178,25 @@ export const SCRIPT = `
     };
   }
 
+  /** The drawn signature, and the HTML that puts it in an email. */
+  function showImage() {
+    var signature = current, src = imageUrl(signature);
+    mark();
+    reply.textContent = "Drawing\u2026";
+    drawn(src).then(function (image) {
+      if (kind !== "image" || src !== imageUrl(current)) return;
+      var size = displaySize(image);
+      image.width = size.width; image.height = size.height; image.alt = altText(signature);
+      reply.textContent = imageTag(src, signature, size);
+      reply.insertBefore(image, reply.firstChild);
+    }, function () {
+      if (kind === "image" && src === imageUrl(current)) reply.textContent = "This one could not be drawn. Copy for email will use plain text instead.";
+    });
+  }
+
   function mark() {
     $("call").textContent = curl();
+    keep.parentNode.hidden = kind === "image"; // an image always keeps its line
     picks.forEach(function (pick) { pick.setAttribute("aria-pressed", String(pick.value === picker.value)); });
     kinds.forEach(function (button) { button.setAttribute("aria-pressed", String(button.value === kind)); });
   }
@@ -187,7 +210,7 @@ export const SCRIPT = `
     fetch(buildUrl(true), { signal: control.signal }).then(function (response) {
       return response.text().then(function (body) {
         if (control !== pending) return;
-        reply.textContent = body.trim();
+        if (kind !== "image" || !response.ok) reply.textContent = body.trim();
         if (!response.ok) {
           status.textContent = response.status === 429
             ? "That was the last free request this hour. Try again a little later."
@@ -199,7 +222,9 @@ export const SCRIPT = `
         var signature = parse(body);
         var drawing = new URL(response.headers.get("X-Signaas-Image"));
         signature.image = drawing.pathname + drawing.search;
-        return write(signature, slug, moving);
+        return write(signature, slug, moving).then(function () {
+          if (control === pending && kind === "image") showImage();
+        });
       });
     }).catch(function (error) {
       if (error.name === "AbortError") return;
@@ -249,17 +274,25 @@ export const SCRIPT = `
    */
   function richSignature(signature) {
     var by = [signature.signer, signature.role].filter(Boolean);
-    var src = location.origin + signature.image;
+    var src = imageUrl(signature);
     return drawn(src).then(function (image) {
-      // Drawn at double size to stay sharp.
-      var width = Math.round(image.naturalWidth / 2), height = Math.round(image.naturalHeight / 2);
-      var alt = (signature.message + " " + signature.signer).trim();
-      return '<p><img src="' + quoted(src) + '" alt="' + quoted(alt) + '" width="' + width + '" height="' + height
-        + '" style="border:0;max-width:100%;height:auto"></p>'
+      return "<p>" + imageTag(src, signature, displaySize(image)) + "</p>"
         + (signature.role ? "<p>" + escaped(signature.role) + "</p>" : "");
     }).catch(function () {
       return "<p>" + escaped(signature.message) + "</p><p>" + by.map(escaped).join("<br>") + "</p>";
     }).then(function (html) { return new Blob([html], { type: "text/html" }); });
+  }
+
+  /** Drawn at double size to stay sharp. */
+  function displaySize(image) {
+    return { width: Math.round(image.naturalWidth / 2), height: Math.round(image.naturalHeight / 2) };
+  }
+
+  function altText(signature) { return (signature.message + " " + signature.signer).trim(); }
+
+  function imageTag(src, signature, size) {
+    return '<img src="' + quoted(src) + '" alt="' + quoted(altText(signature)) + '" width="' + size.width
+      + '" height="' + size.height + '" style="border:0;max-width:100%;height:auto">';
   }
 
   function quoted(text) { return escaped(text).replace(/"/g, "&quot;"); }
@@ -312,6 +345,11 @@ export const SCRIPT = `
   kinds.forEach(function (button) {
     button.addEventListener("click", function () { kind = button.value; request(false); });
   });
+  function dip() { letter.classList.toggle("black", ink() === "black"); }
+  [].forEach.call(document.querySelectorAll("[name=ink]"), function (choice) {
+    choice.addEventListener("change", function () { dip(); if (kind === "image") showImage(); });
+  });
+  dip();
   keep.addEventListener("change", mark);
   $("copy").addEventListener("click", function () { copied(this, copySignature()); });
   $("copy-call").addEventListener("click", function () { copied(this, copyText(curl())); });

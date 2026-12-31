@@ -73,7 +73,7 @@ function serviceIndex(origin: string): unknown {
       openapi: origin + "/openapi.json",
       health: origin + "/health",
     },
-    query_parameters: ["title", "company", "recipient", "format", "seed", "line"],
+    query_parameters: ["title", "company", "recipient", "format", "seed", "line", "ink"],
     formats: ["application/json", "text/plain", "text/html", "image/png"],
     categories: CATEGORIES.map((category) => category.slug),
     documentation: origin + "/",
@@ -129,6 +129,7 @@ function compose(
     },
     params.get("seed") ?? undefined,
     params.get("line") ?? undefined,
+    params.get("ink")?.trim().toLowerCase() === "black" ? "black" : "blue",
   );
 
   if (!signature.fields.name) {

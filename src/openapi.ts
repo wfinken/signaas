@@ -93,6 +93,13 @@ export function openApiDocument(origin: string, canonical: string): unknown {
             { name: "name", in: "path", required: true, schema: { type: "string", maxLength: 64 } },
             optional("line", "The id of one line, which keeps its words when the tone gains others."),
             optional("seed", "Pins the template choice for reproducible output."),
+            {
+              name: "ink",
+              in: "query",
+              required: false,
+              description: "The colour to draw in. Both are readable in light and dark mode.",
+              schema: { type: "string", enum: ["blue", "black"], default: "blue" },
+            },
           ],
           responses: {
             "200": {

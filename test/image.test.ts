@@ -79,6 +79,17 @@ describe("signature images", () => {
     expect(asked[0]).toContain("text=" + encodeURIComponent("☀") + "&");
   });
 
+  it("draws in black when asked, and keeps the ink in the permanent address", async () => {
+    const blue = await get("/pirate/John.png?seed=7");
+    const black = await get("/pirate/John.png?seed=7&ink=black");
+    expect(blue.headers.get("x-signaas-image")).not.toContain("ink");
+    expect(black.headers.get("x-signaas-image")).toMatch(/&ink=black$/);
+    expect(new Uint8Array(await black.arrayBuffer())).not.toEqual(new Uint8Array(await blue.arrayBuffer()));
+    // Anything else is the usual blue, so it cannot reach the drawing or split the cache.
+    const odd = await get('/pirate/John.png?seed=7&ink=%22/%3E');
+    expect(odd.headers.get("x-signaas-image")).toBe(blue.headers.get("x-signaas-image"));
+  });
+
   it("skips a fallback font that has none of the letters", async () => {
     // The tone's own font has nothing to offer, and one of the two fallbacks does.
     const sheet = (...kits: string[]) =>

@@ -9,10 +9,17 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import { fontsHref, handFor } from "./home/hands";
 import { escapeHtml } from "./sanitize";
-import type { Signature } from "./signature";
+import type { Ink, Signature } from "./signature";
 
-/** Readable on both a white page and a dark-mode one; the background is clear. */
-const INK = "#4f6bed";
+/**
+ * A picture cannot change colour in dark mode, and its background is clear, so
+ * each ink has to work on both. The blue is light enough to. The black has a
+ * thin white edge, which vanishes on a white page and outlines it on a dark one.
+ */
+const INKS: Record<Ink, string> = {
+  blue: 'fill="#4f6bed"',
+  black: 'fill="#1a1a1a" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke"',
+};
 /** Drawn at twice the size it is shown at, so it stays sharp. */
 const FONT_SIZE = 52;
 const LINE_HEIGHT = 1.35;
@@ -155,7 +162,7 @@ export async function drawSignature(signature: Signature): Promise<Uint8Array> {
   // Far larger than needed; the drawing is cropped to the ink before rendering.
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="${MARGIN * 2 + lines.length * step}">` +
-    `<g font-family="${hand.family}" font-size="${size}" fill="${INK}">${rows.join("")}</g></svg>`;
+    `<g font-family="${hand.family}" font-size="${size}" ${INKS[signature.ink]}>${rows.join("")}</g></svg>`;
 
   const drawing = new Resvg(svg, { font: { fontBuffers: fonts, defaultFontFamily: hand.family } });
   try {

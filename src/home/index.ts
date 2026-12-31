@@ -225,7 +225,15 @@ export function renderHomepage(options: HomepageOptions): string {
         <div class="acts">
           <button class="btn main" type="submit">Write another</button>
           <button class="btn" type="button" id="surprise">Surprise me</button>
-          <button class="btn" type="button" id="copy">Copy</button>
+        </div>
+        <div class="take">
+          <fieldset>
+            <legend>Ink</legend>
+            <label><input type="radio" name="ink" value="blue" checked/> Blue</label>
+            <label><input type="radio" name="ink" value="black"/> Black</label>
+          </fieldset>
+          <button class="btn main" type="button" id="copy">Copy for email</button>
+          <p>Pastes the handwriting as a picture. It stays readable in dark mode.</p>
         </div>
       </form>
     </div>
@@ -239,6 +247,7 @@ export function renderHomepage(options: HomepageOptions): string {
           <button type="button" value="json" aria-pressed="true">JSON</button>
           <button type="button" value="text" aria-pressed="false">Text</button>
           <button type="button" value="html" aria-pressed="false">HTML</button>
+          <button type="button" value="image" aria-pressed="false">Image</button>
         </div>
         <label class="keep"><input type="checkbox" id="keep"/> Always return this line</label>
       </div>
@@ -253,7 +262,7 @@ export function renderHomepage(options: HomepageOptions): string {
   <section class="band sheet" id="tones">
     <div class="wrap">
       <h2>${CATEGORIES.length} tones, each in its own hand</h2>
-      <p class="lead">Pick one and the letter gets rewritten. Copy takes the lettering with it, as a picture that works in any email.</p>
+      <p class="lead">Pick one and the letter gets rewritten. Copy for email takes the lettering with it, as a picture.</p>
       <link rel="stylesheet" href="${escapeHtml(fontsHref(CATEGORIES.map((entry) => handFor(entry.slug).family), names))}"/>
       <ul class="tones">${toneList()}
       </ul>
@@ -288,6 +297,7 @@ export function renderHomepage(options: HomepageOptions): string {
           ["?company=", "A company, added after the title"],
           ["?format=", "<code>json</code>, <code>text</code> or <code>html</code>. Overrides <code>Accept</code>"],
           ["?seed=", "Any text. The same seed always returns the same line"],
+          ["?ink=", "For images, <code>blue</code> or <code>black</code>. Both read well in dark mode"],
           ["?recipient=", "Who the email is to. No line uses it yet, but new ones can, with <code>{recipient}</code>"],
         ])}
       </div>
